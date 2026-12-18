@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+
+# TypeScript build output and bundles
+dist/
+build/
+*.tsbuildinfo
+
+# Serverless Framework / AWS SAM (packaging and deployment artifacts)
+.serverless/
+.esbuild/
+.build/
+.aws-sam/
+samconfig.toml
+
+# Environment variables: never committed (AES key, JWT secret, Mongo URI).
+# Only the .env.example template is versioned.
+.env
+.env.*
+!.env.example
+
+# Tests and coverage
+coverage/
+.nyc_output/
+junit.xml
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local Mongo data, if a volume is mounted inside the project folder
+.mongo-data/
+
+# Editor and OS files
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Misc caches
+.eslintcache
+.cache/
