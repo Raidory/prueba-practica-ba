@@ -48,6 +48,24 @@ The spec only forbids changing the `rol`. Changing the `estatus` is blocked too,
 - **Role only** rules (ADMIN only endpoints) are checked by an HTTP middleware.
 - **"ADMIN or the user itself"** rules, and the rules about which fields a USER can change, are checked inside the use cases, so they are covered by unit tests. Permissions are checked before looking for the user, so a USER asking for another id gets `403` whether that user exists or not.
 
+### Authentication
+
+- `POST /auth/login` returns a JWT access token signed with HS256. Only HS256 is accepted when verifying, so tokens signed with another algorithm, or unsigned (`alg: none`), are rejected.
+- Every login failure (unknown email, wrong password, inactive user) returns the same `401 Invalid credentials`. When the email does not exist, a password is still compared, so the response time does not reveal which emails are registered.
+- `401` means the request is not authenticated (missing, invalid or expired token). `403` means the user is authenticated but not allowed.
+
+### Token revocation
+
+Each user has a `tokenVersion` (starts at `0`), and every access token carries it in the `ver` claim. On each authenticated request the token is checked against the database: it is rejected with `401 Token revoked` if the user no longer exists, is `INACTIVO`, or its `tokenVersion` changed. Incrementing `tokenVersion` revokes every token of the user at once. That happens on:
+
+- `POST /auth/logout` (closes all the sessions of the authenticated user).
+- Deactivation (`DELETE /users/:id`), so the access ends right away instead of when the token expires.
+- A change of `password`, `rol` or `estatus`. A USER who changes its own password has to log in again.
+
+The `rol` used for authorization is read from the database on each request, not from the token, so a role change applies immediately.
+
+Trade-off: each authenticated request makes one read by `_id` (indexed by default). Refresh tokens were not implemented; with revocation in place, a short `JWT_EXPIRES_IN` plus logging in again is enough for this service.
+
 ### Naming: Spanish contract, English code
 
 - **Field names** follow the spec in Spanish (`nombre`, `telefono`, `curp`, `rol`, `estatus`), because they are the API contract: they travel in the JSON and are stored in MongoDB.
