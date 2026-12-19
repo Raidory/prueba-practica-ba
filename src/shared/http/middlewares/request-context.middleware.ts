@@ -15,6 +15,9 @@ export const requestContext: RequestHandler = (req, res, next) => {
   const received = req.header(CORRELATION_HEADER);
   const correlationId = received && SAFE_ID_PATTERN.test(received) ? received : randomUUID();
   const startedAt = process.hrtime.bigint();
+  // Read now: inside a router Express rewrites req.path without the mount prefix (/users).
+  // path, not originalUrl: the query string is left out of the logs.
+  const path = req.path;
 
   res.setHeader(CORRELATION_HEADER, correlationId);
 
@@ -22,8 +25,7 @@ export const requestContext: RequestHandler = (req, res, next) => {
     res.on('finish', () => {
       logger.info('request completed', {
         method: req.method,
-        // path, not originalUrl: the query string is left out of the logs.
-        path: req.path,
+        path,
         status: res.statusCode,
         durationMs: Number(process.hrtime.bigint() - startedAt) / 1e6,
       });
