@@ -16,5 +16,6 @@ export class DeleteUserUseCase implements UseCase<string, void> {
     }
 
     await this.repository.update(id, { estatus: 'INACTIVO' });
+    await this.repository.revokeTokens(id);
   }
 }

@@ -104,6 +104,15 @@ describe('MongoUserRepository (integration)', () => {
     assert.equal(inactive.total, 1);
   });
 
+  it('starts tokenVersion at 0 and increments it when revoking', async () => {
+    const created = await repository.create(newUser());
+
+    await repository.revokeTokens(created.id);
+
+    assert.equal(created.tokenVersion, 0);
+    assert.equal((await repository.findById(created.id))?.tokenVersion, 1);
+  });
+
   it('returns null for an invalid or missing id', async () => {
     assert.equal(await repository.findById('not-an-object-id'), null);
     assert.equal(await repository.findById('64b7f0c2a1b2c3d4e5f60718'), null);

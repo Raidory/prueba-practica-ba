@@ -42,6 +42,7 @@ export class MongoUserRepository implements UserRepository {
       passwordHash: data.passwordHash,
       rol: data.rol,
       estatus: data.estatus,
+      tokenVersion: 0,
       createdAt: now,
       updatedAt: now,
     };
@@ -115,6 +116,16 @@ export class MongoUserRepository implements UserRepository {
     }
   }
 
+  async revokeTokens(id: string): Promise<void> {
+    if (!OBJECT_ID_PATTERN.test(id)) {
+      return;
+    }
+    await this.collection.updateOne(
+      { _id: new ObjectId(id) },
+      { $inc: { tokenVersion: 1 }, $set: { updatedAt: new Date() } },
+    );
+  }
+
   /** Turns a document into the domain entity, decrypting the protected fields. */
   private toEntity(document: UserDocument): User {
     const user: User = {
@@ -124,6 +135,7 @@ export class MongoUserRepository implements UserRepository {
       passwordHash: document.passwordHash,
       rol: document.rol,
       estatus: document.estatus,
+      tokenVersion: document.tokenVersion ?? 0,
       createdAt: document.createdAt,
       updatedAt: document.updatedAt,
     };

@@ -15,7 +15,13 @@ export class InMemoryUserRepository implements UserRepository {
 
   async create(data: NewUser): Promise<User> {
     const now = new Date();
-    const user: User = { ...data, id: String(this.nextId++), createdAt: now, updatedAt: now };
+    const user: User = {
+      ...data,
+      id: String(this.nextId++),
+      tokenVersion: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
     this.users.set(user.id, user);
     return { ...user };
   }
@@ -46,6 +52,13 @@ export class InMemoryUserRepository implements UserRepository {
     const updated: User = { ...user, ...changes, updatedAt: new Date() };
     this.users.set(id, updated);
     return { ...updated };
+  }
+
+  async revokeTokens(id: string): Promise<void> {
+    const user = this.users.get(id);
+    if (user) {
+      this.users.set(id, { ...user, tokenVersion: user.tokenVersion + 1 });
+    }
   }
 
   /** Adds a user with valid defaults, overriding only the fields a test cares about. */

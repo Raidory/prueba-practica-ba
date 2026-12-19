@@ -48,6 +48,11 @@ export class UpdateUserUseCase implements UseCase<UpdateUserInput, User> {
       throw new NotFoundError('User not found');
     }
 
+    // A new password, rol or estatus closes the sessions opened with the old values.
+    if (password !== undefined || data.rol !== undefined || data.estatus !== undefined) {
+      await this.repository.revokeTokens(id);
+    }
+
     return updated;
   }
 }

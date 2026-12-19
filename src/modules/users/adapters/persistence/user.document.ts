@@ -19,6 +19,8 @@ export type UserDocument = {
   passwordHash: string;
   rol: Role;
   estatus: Status;
+  /** Missing in documents created before token revocation existed; read as 0. */
+  tokenVersion?: number;
   createdAt: Date;
   updatedAt: Date;
 };

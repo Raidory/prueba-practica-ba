@@ -15,6 +15,8 @@ export type User = {
   passwordHash: string;
   rol: Role;
   estatus: Status;
+  /** Goes inside every access token. Incrementing it revokes all the tokens of the user. */
+  tokenVersion: number;
   createdAt: Date;
   updatedAt: Date;
 };
