@@ -38,6 +38,13 @@ Other scripts:
 | `npm run offline` | Run the Lambda locally with `serverless-offline` on `http://localhost:3001`. |
 | `npm run deploy` | Build and deploy to AWS with Serverless Framework. |
 
+### Continuous integration
+
+[.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every push to `main` and on every pull request:
+
+- **test** (Node 20 and 22): `npm ci`, typecheck, unit and HTTP tests, build, and `npm audit --omit=dev --audit-level=high`, which fails the build if a production dependency has a high or critical vulnerability.
+- **integration**: the repository tests against a real MongoDB 8.0 service container.
+
 `GET /health` answers `200 {"status":"ok","db":"up"}` when the API can reach the database, and `503` when it cannot.
 
 ## Environment variables
