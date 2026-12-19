@@ -14,6 +14,26 @@ _Pending._
 
 _Pending._
 
+## Deployment (AWS Lambda + API Gateway)
+
+The app runs on Lambda through `serverless-http`, behind an API Gateway HTTP API, configured with Serverless Framework v3 in [serverless.yml](serverless.yml).
+
+- `npm run offline` builds and runs the Lambda locally with `serverless-offline` (API on `http://localhost:3001`), the same way API Gateway invokes it.
+- `npm run deploy -- --stage dev` builds and deploys (needs AWS credentials).
+
+`src/lambda.ts` builds the app and its dependencies on the cold start and keeps them in module scope, so warm invocations reuse them and the MongoDB connection. It sets `callbackWaitsForEmptyEventLoop = false`, because the open connection would otherwise keep the invocation waiting.
+
+### Amazon DocumentDB
+
+The code only uses standard queries and indexes supported by DocumentDB (no transactions, aggregations or `$lookup`). To point it to DocumentDB:
+
+1. Download the CA bundle into the project root (ignored by git, packaged by `serverless.yml`):
+   `curl -o global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem`
+2. Use a URI with TLS and without retryable writes (DocumentDB does not support them):
+   `mongodb://<user>:<password>@<cluster-endpoint>:27017/users_db?tls=true&tlsCAFile=global-bundle.pem&replicaSet=rs0&readPreference=secondaryPreferred&retryWrites=false`
+3. Uncomment the `vpc` block of `serverless.yml`: DocumentDB is only reachable inside its VPC.
+4. Keep the secrets (`JWT_SECRET`, `ENCRYPTION_KEY`, `EMAIL_HASH_KEY`, `MONGODB_URI`) in SSM Parameter Store or Secrets Manager, not in a deployed `.env`.
+
 ## Design decisions
 
 ### `rol` and `estatus` as string unions instead of native TypeScript enums
@@ -97,3 +117,4 @@ Trade-off: each authenticated request makes one read by `_id` (indexed by defaul
 - Integration tests run with the native `node:test` runner instead of Jest. Jest runs each test file inside a VM sandbox, and inside it the MongoDB driver 7 fails its handshake (`Missing required sub-document 'driver' in the client metadata document`). Unit tests keep using Jest.
 
 - `npm audit` reports moderate advisories in `glob`, a transitive dependency of Jest. They only affect development tooling (`npm audit --omit=dev` reports 0 vulnerabilities), nothing is shipped to Lambda, and Jest only uses `glob` with the project's own test patterns, never with user input. The suggested fix downgrades Jest outside the declared range, so it was not applied.
+- Serverless Framework v3 and `serverless-offline` 13 bring more `npm audit` advisories (including some critical ones in its packaging dependencies). They are deployment CLI tools, only installed as devDependencies and never packaged into the Lambda (`npm audit --omit=dev` reports 0). v3 was chosen because v4 requires a Serverless account login to run; moving to v4, AWS SAM or CDK would remove them.

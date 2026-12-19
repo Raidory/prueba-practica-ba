@@ -1,0 +1,60 @@
+service: users-api
+
+frameworkVersion: '3'
+
+# Locally, variables come from .env. On AWS, take the secrets from SSM Parameter Store or
+# Secrets Manager instead, e.g. JWT_SECRET: ${ssm:/users-api/${sls:stage}/jwt-secret}
+useDotenv: true
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  architecture: arm64
+  region: ${opt:region, 'us-east-1'}
+  stage: ${opt:stage, 'dev'}
+  memorySize: 512
+  timeout: 10
+  logRetentionInDays: 14
+  environment:
+    NODE_ENV: ${env:NODE_ENV, 'production'}
+    MONGODB_URI: ${env:MONGODB_URI}
+    JWT_SECRET: ${env:JWT_SECRET}
+    JWT_EXPIRES_IN: ${env:JWT_EXPIRES_IN, '1h'}
+    ENCRYPTION_KEY: ${env:ENCRYPTION_KEY}
+    EMAIL_HASH_KEY: ${env:EMAIL_HASH_KEY}
+    BCRYPT_ROUNDS: ${env:BCRYPT_ROUNDS, '10'}
+  # DocumentDB only lives inside a VPC, so the Lambda must run in the same one.
+  # vpc:
+  #   securityGroupIds:
+  #     - ${env:LAMBDA_SECURITY_GROUP_ID}
+  #   subnetIds:
+  #     - ${env:PRIVATE_SUBNET_A}
+  #     - ${env:PRIVATE_SUBNET_B}
+
+package:
+  # Only the compiled code and the production dependencies are uploaded.
+  patterns:
+    - '!**'
+    - 'dist/**'
+    - '!dist/**/*.map'
+    - '!dist/scripts/**'
+    - 'node_modules/**'
+    - 'package.json'
+    # CA bundle for DocumentDB TLS. Download it from AWS (see README) before deploying.
+    - 'global-bundle.pem'
+
+functions:
+  api:
+    handler: dist/lambda.handler
+    events:
+      # HTTP API (API Gateway v2): every route goes to the Express app.
+      - httpApi: '*'
+
+plugins:
+  - serverless-offline
+
+custom:
+  serverless-offline:
+    httpPort: ${env:OFFLINE_PORT, '3001'}
+    # Keeps the handler loaded between requests, like a warm Lambda, so the DB connection is reused.
+    reloadHandler: false

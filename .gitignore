@@ -8,6 +8,8 @@ build/
 
 # Serverless Framework / AWS SAM (packaging and deployment artifacts)
 .serverless/
+# Certificates and keys (the DocumentDB CA bundle is downloaded, see README)
+*.pem
 .esbuild/
 .build/
 .aws-sam/
