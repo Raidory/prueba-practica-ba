@@ -1,4 +1,4 @@
-﻿import { createSecretKey } from 'node:crypto';
+import { createSecretKey } from 'node:crypto';
 // Validation library. Checks data at runtime and infers its TS type from the same schema.
 import { z } from 'zod';
 

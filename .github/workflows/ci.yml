@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   test:
-    name: Typecheck, unit tests and build (Node ${{ matrix.node }})
+    name: Lint, typecheck, unit tests and build (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -30,6 +30,7 @@ jobs:
           cache: npm
 
       - run: npm ci
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test -- --ci
       - run: npm run build

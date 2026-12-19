@@ -1,4 +1,4 @@
-﻿import jwt from 'jsonwebtoken';
+import jwt from 'jsonwebtoken';
 import { UnauthorizedError } from '../../../../src/kernel/errors/app-errors';
 import { JwtTokenService } from '../../../../src/modules/auth/adapters/jwt-token.service';
 
