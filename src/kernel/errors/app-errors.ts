@@ -2,10 +2,10 @@
 export type ErrorCode = 'VALIDATION_ERROR' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT';
 
 /** One invalid field and the reason. Filled from Zod errors in the validation middleware. */
-export interface ValidationIssue {
+export type ValidationIssue = {
   field: string;
   message: string;
-}
+};
 
 /**
  * Base class for the expected errors of the app.
