@@ -1,0 +1,9 @@
+{
+  // Build only: compiles src into dist, without tests or Jest types.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "types": ["node"]
+  },
+  "include": ["src"]
+}

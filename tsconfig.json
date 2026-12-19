@@ -1,15 +1,14 @@
 {
   // Visit https://aka.ms/tsconfig to read more about this file
   "compilerOptions": {
-    // File Layout
-    "rootDir": "./src",
+    // File Layout (rootDir lives in tsconfig.build.json, tests are outside src)
     "outDir": "./dist",
 
     // Environment Settings
     // See also https://aka.ms/tsconfig/module
     "module": "nodenext",
     "target": "ES2022",
-    "types": ["node"],
+    "types": ["node", "jest"],
     // For nodejs:
     "lib": ["ES2022"],
     // "types": ["node"],
@@ -40,5 +39,5 @@
     "moduleDetection": "force",
     "skipLibCheck": true,
   },
-  "include":["src"]
+  "include":["src", "tests"]
 }

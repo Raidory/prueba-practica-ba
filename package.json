@@ -5,16 +5,20 @@
   "description": "User management microservice built with Express, AWS Lambda and MongoDB, featuring JWT auth and AES-256-GCM field encryption.",
   "main": "dist/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "jest",
+    "test:coverage": "jest --coverage",
     "dev": "tsx watch --env-file=.env src/server.ts",
     "start": "node --env-file=.env dist/server.js",
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit"
   },
   "author": "Emmanuel Estrada Godinez",
   "license": "UNLICENSED",
   "devDependencies": {
+    "@types/jest": "^30.0.0",
     "@types/node": "^22.20.8",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3"
   },
