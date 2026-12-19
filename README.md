@@ -66,6 +66,10 @@ The `rol` used for authorization is read from the database on each request, not 
 
 Trade-off: each authenticated request makes one read by `_id` (indexed by default). Refresh tokens were not implemented; with revocation in place, a short `JWT_EXPIRES_IN` plus logging in again is enough for this service.
 
+### ADMIN seed
+
+`POST /users` requires an ADMIN, so the first one is created with `npm run seed`, from `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. It goes through the same `CreateUserUseCase` as the API, so the admin gets the same validation, bcrypt hash and field encryption. It is idempotent: if the email already exists it does nothing and never overwrites the password. Those variables are validated by the script only, so the API does not need them to start.
+
 ### HTTP layer
 
 - `app.ts` only builds the Express app; `server.ts` (local) and `lambda.ts` (AWS) decide how it runs. Dependencies are wired once in `config/container.ts` and reused across Lambda invocations, together with the DB connection.

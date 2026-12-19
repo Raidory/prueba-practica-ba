@@ -10,6 +10,7 @@
     "test:integration": "tsx --env-file=.env --test tests/integration/*.test.ts",
     "dev": "tsx watch --env-file=.env src/server.ts",
     "start": "node --env-file=.env dist/server.js",
+    "seed": "tsx --env-file=.env src/scripts/seed-admin.ts",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit"
   },
