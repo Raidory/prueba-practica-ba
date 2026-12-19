@@ -2,11 +2,11 @@ import { createCipheriv, createDecipheriv, randomBytes, type KeyObject } from 'n
 import type { FieldCipher } from '../../kernel/crypto/field-cipher.port';
 
 const ALGORITHM = 'aes-256-gcm';
-// Recommended IV size for GCM.
+/** Recommended IV size for GCM. */
 const IV_LENGTH = 12;
-// Full size tag. Shorter tags are easier to forge.
+/** Full size tag. Shorter tags are easier to forge. */
 const AUTH_TAG_LENGTH = 16;
-// Version of the key used to encrypt. Allows key rotation later.
+/** Version of the key used to encrypt. Allows key rotation later. */
 const KEY_VERSION = 'v1';
 
 /**
