@@ -121,6 +121,12 @@ describe('HTTP API', () => {
       expect(response.body.entity).not.toHaveProperty('tokenVersion');
     });
 
+    it('keeps accents and ñ of a UTF-8 body', async () => {
+      const response = await call('POST', '/users', { token: adminToken, body: { ...newUser, nombre: 'José Ñúñez' } });
+
+      expect(response.body.entity.nombre).toBe('José Ñúñez');
+    });
+
     it('answers 401 without a token and 403 for a USER', async () => {
       expect((await call('POST', '/users', { body: newUser })).status).toBe(401);
       expect((await call('POST', '/users', { token: userToken, body: newUser })).status).toBe(403);

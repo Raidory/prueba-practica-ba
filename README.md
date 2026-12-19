@@ -4,15 +4,207 @@ User management microservice built with Express, AWS Lambda and MongoDB, featuri
 
 ## Running locally
 
-_Pending._
+Requirements: Node.js 20.19+ and Docker (for the local MongoDB).
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Create .env from the example and fill the secrets (see Environment variables)
+cp .env.example .env
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # ENCRYPTION_KEY
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # EMAIL_HASH_KEY
+node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"   # JWT_SECRET
+
+# 3. Start MongoDB 8.0 (same API version as Amazon DocumentDB 8.0)
+docker compose up -d
+
+# 4. Create the first ADMIN (idempotent)
+npm run seed
+
+# 5. Start the API on http://localhost:3000
+npm run dev
+```
+
+Other scripts:
+
+| Script | What it does |
+| --- | --- |
+| `npm test` | Unit and HTTP tests (Jest). No database needed. |
+| `npm run test:coverage` | Same, with coverage report. |
+| `npm run test:integration` | Repository tests against the MongoDB of `docker compose`. |
+| `npm run typecheck` | Type check without emitting files. |
+| `npm run build` / `npm start` | Compile to `dist/` and run the compiled server. |
+| `npm run offline` | Run the Lambda locally with `serverless-offline` on `http://localhost:3001`. |
+| `npm run deploy` | Build and deploy to AWS with Serverless Framework. |
+
+`GET /health` answers `200 {"status":"ok","db":"up"}` when the API can reach the database, and `503` when it cannot.
 
 ## Environment variables
 
-_Pending._
+All of them are validated on startup with Zod; the app refuses to start if one is missing or invalid, and the error names the variable, never its value.
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `NODE_ENV` | No | `development` | `development`, `test` or `production`. |
+| `PORT` | No | `3000` | Port of the local server. |
+| `MONGODB_URI` | Yes | | MongoDB / DocumentDB connection string. Keep `retryWrites=false` for DocumentDB. |
+| `JWT_SECRET` | Yes | | HS256 signing secret, at least 32 characters. |
+| `JWT_EXPIRES_IN` | Yes | | Access token lifetime: a number plus `s`, `m`, `h` or `d` (e.g. `1h`). |
+| `ENCRYPTION_KEY` | Yes | | 32 bytes in base64. AES-256-GCM key for `email`, `telefono` and `curp`. |
+| `EMAIL_HASH_KEY` | Yes | | 32 bytes in base64, different from `ENCRYPTION_KEY`. HMAC key for the searchable email hash. |
+| `BCRYPT_ROUNDS` | No | `10` | bcrypt cost, from 10 to 14. |
+| `MONGO_ROOT_USER` / `MONGO_ROOT_PASSWORD` | For Docker | | Root user that `docker compose` creates. Must match `MONGODB_URI`. |
+| `MONGO_PORT` | No | `27017` | Host port of the MongoDB container. |
+| `ADMIN_NAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | For the seed | | First ADMIN created by `npm run seed`. Only the seed reads them. |
+
+Changing `ENCRYPTION_KEY` or `EMAIL_HASH_KEY` makes the stored data unreadable and the emails unsearchable: keep them in a secrets manager and never rotate them without re-encrypting.
 
 ## Request examples
 
-_Pending._
+Examples for bash (Linux, macOS, Git Bash). They use the ADMIN of `.env.example`; change the credentials if yours differ. With `npm run offline`, use port `3001`.
+
+> On Windows, `curl` arguments go through the ANSI code page, so accents in `-d '...'` (e.g. `Pérez`) reach the API as invalid UTF-8 and are stored as `�`. Save the body in a UTF-8 file and send it with `--data-binary @body.json` instead.
+
+```bash
+API=http://localhost:3000
+```
+
+Every response follows the same shape: `entity` or `entities` with the data and a `message`; errors return `code`, `error`, `message` and, for validation errors, `details`.
+
+### Login (public)
+
+```bash
+curl -s -X POST $API/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@admin.com","password":"root12345"}'
+```
+
+```json
+{"entity":{"accessToken":"eyJhbGciOi...","tokenType":"Bearer","expiresIn":"1d"},"message":"Login successful"}
+```
+
+Save the token for the next requests:
+
+```bash
+ADMIN_TOKEN=<accessToken>
+```
+
+A wrong email or password returns the same `401`, so it does not reveal which emails exist:
+
+```json
+{"code":401,"error":"UNAUTHORIZED","message":"Invalid credentials"}
+```
+
+### Create a user (ADMIN) → `201`
+
+```bash
+curl -s -X POST $API/users \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"nombre":"Juan Pérez","email":"juan@example.com","password":"Password123","telefono":"5512345678","curp":"GODE900101HDFRRM09"}'
+```
+
+```json
+{"entity":{"id":"6b265c8499d4235664d97dbc","nombre":"Juan Pérez","email":"juan@example.com","rol":"USER","estatus":"ACTIVO","createdAt":"...","updatedAt":"...","telefono":"5512345678","curp":"GODE900101HDFRRM09"},"message":"User created"}
+```
+
+`rol` defaults to `USER` and `estatus` to `ACTIVO`. The password is never returned. The same email again returns `409`; invalid data returns `400` with every invalid field:
+
+```bash
+curl -s -X POST $API/users \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"nombre":"J","email":"not-an-email","password":"123"}'
+```
+
+```json
+{"code":400,"error":"VALIDATION_ERROR","message":"Invalid request data","details":[{"field":"nombre","message":"..."},{"field":"email","message":"..."},{"field":"password","message":"..."}]}
+```
+
+### List users (ADMIN), paginated and filtered
+
+```bash
+curl -s "$API/users?page=1&limit=10&estatus=ACTIVO" -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+```json
+{"entities":[{"id":"...","nombre":"Juan Pérez","...":"..."}],"total":2,"page":1,"limit":10,"message":"Users found"}
+```
+
+### Get a user (ADMIN or the same user)
+
+```bash
+USER_ID=<id from the create response>
+curl -s $API/users/$USER_ID -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+A malformed id returns `400`; an id that does not exist returns `404`.
+
+### Update a user (ADMIN or the same user)
+
+```bash
+curl -s -X PATCH $API/users/$USER_ID \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"telefono":"5598765432"}'
+```
+
+Log in as that user and try to change its own `rol`: authenticated but not allowed, so `403`:
+
+```bash
+USER_TOKEN=$(curl -s -X POST $API/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"juan@example.com","password":"Password123"}' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
+
+curl -s -X PATCH $API/users/$USER_ID \
+  -H "Authorization: Bearer $USER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"rol":"ADMIN"}'
+```
+
+```json
+{"code":403,"error":"FORBIDDEN","message":"Only an ADMIN can change rol or estatus"}
+```
+
+The same user listing every user (`GET /users`) also gets `403`; without a token any protected route returns `401`.
+
+### Deactivate a user (ADMIN, logical deletion)
+
+```bash
+curl -s -X DELETE $API/users/$USER_ID -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+```json
+{"message":"User deactivated"}
+```
+
+The user stays in the database with `estatus: "INACTIVO"`, and its tokens stop working right away:
+
+```bash
+curl -s $API/users/$USER_ID -H "Authorization: Bearer $USER_TOKEN"
+```
+
+```json
+{"code":401,"error":"UNAUTHORIZED","message":"Token revoked"}
+```
+
+### Logout (closes every session of the user)
+
+```bash
+curl -s -X POST $API/auth/logout -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+```json
+{"message":"All sessions closed"}
+```
+
+### Health and correlation id
+
+```bash
+curl -si $API/health -H 'x-correlation-id: my-trace-123'
+```
+
+The response includes `x-correlation-id: my-trace-123`, and every log line of that request carries the same id.
 
 ## Deployment (AWS Lambda + API Gateway)
 
