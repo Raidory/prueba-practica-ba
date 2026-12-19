@@ -16,7 +16,52 @@ _Pending._
 
 ## Design decisions
 
-_Pending._
+### `rol` and `estatus` as string unions instead of native TypeScript enums
+
+The spec defines `rol` (`ADMIN | USER`) and `estatus` (`ACTIVO | INACTIVO`) as enums. They are implemented as enums of string values, declared with a constant array and a type derived from it:
+
+```ts
+export const ROLES = ['ADMIN', 'USER'] as const;
+export type Role = (typeof ROLES)[number]; // 'ADMIN' | 'USER'
+```
+
+Why not a native `enum`:
+
+- **Numeric enums** (the default) would expose and store `0` / `1` instead of `"ADMIN"` / `"USER"`, which does not match the spec and makes the API and the database harder to read.
+- **String enums** work, but TypeScript treats them nominally: the literal `'ADMIN'` coming from a request body, a MongoDB document or a JWT is not assignable to `Role.ADMIN` without a cast. With a string union, those values are already valid `Role` values.
+- **One source for both type and validation:** the same array feeds the TypeScript type and the Zod schema (`z.enum(ROLES)`), so adding a value updates both.
+
+### Logical deletion
+
+`DELETE /users/:id` sets `estatus` to `INACTIVO` instead of removing the document:
+
+- The user's history is kept and the action can be reverted by an ADMIN.
+- An `INACTIVO` user cannot log in.
+- Trade-off: the email of an inactive user stays taken, so it cannot be registered again.
+
+### A USER cannot change its own `rol` or `estatus`
+
+The spec only forbids changing the `rol`. Changing the `estatus` is blocked too, because it is an administrative action: deactivating a user is what `DELETE /users/:id` does, and that endpoint is ADMIN only. Allowing `PATCH { "estatus": "INACTIVO" }` would be a way around that rule. A USER can update its own `nombre`, `email`, `telefono`, `curp` and `password`.
+
+### Where authorization lives
+
+- **Role only** rules (ADMIN only endpoints) are checked by an HTTP middleware.
+- **"ADMIN or the user itself"** rules, and the rules about which fields a USER can change, are checked inside the use cases, so they are covered by unit tests. Permissions are checked before looking for the user, so a USER asking for another id gets `403` whether that user exists or not.
+
+### Naming: Spanish contract, English code
+
+- **Field names** follow the spec in Spanish (`nombre`, `telefono`, `curp`, `rol`, `estatus`), because they are the API contract: they travel in the JSON and are stored in MongoDB.
+- **Code identifiers** (types, classes, functions) are in English. That is why the field `estatus` has the type `Status`, and the field `rol` has the type `Role`.
+
+### `type` for data, `interface` for behavior
+
+- `type` describes data: entities, DTOs and response bodies (`User`, `GenericResponse`).
+- `interface` describes behavior that something must implement: ports and use cases (`UserRepository`, `FieldCipher`, `UseCase`).
+
+### Shared contracts
+
+- `src/kernel/contracts.ts`: application contracts with no framework dependency (`UseCase`, `PaginatedConsult`, `PaginatedResult`).
+- `src/shared/http/contracts.ts`: HTTP response bodies (`GenericResponse`, `ErrorResponse`). They live outside `kernel` because they include HTTP details such as the status code.
 
 ## Known issues
 
