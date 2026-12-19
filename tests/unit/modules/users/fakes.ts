@@ -17,7 +17,8 @@ export class InMemoryUserRepository implements UserRepository {
     const now = new Date();
     const user: User = {
       ...data,
-      id: String(this.nextId++),
+      // Same format as a Mongo ObjectId, so the HTTP id validation accepts it.
+      id: String(this.nextId++).padStart(24, '0'),
       tokenVersion: 0,
       createdAt: now,
       updatedAt: now,

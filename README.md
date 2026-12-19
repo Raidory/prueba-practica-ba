@@ -66,6 +66,13 @@ The `rol` used for authorization is read from the database on each request, not 
 
 Trade-off: each authenticated request makes one read by `_id` (indexed by default). Refresh tokens were not implemented; with revocation in place, a short `JWT_EXPIRES_IN` plus logging in again is enough for this service.
 
+### HTTP layer
+
+- `app.ts` only builds the Express app; `server.ts` (local) and `lambda.ts` (AWS) decide how it runs. Dependencies are wired once in `config/container.ts` and reused across Lambda invocations, together with the DB connection.
+- Controllers validate with Zod and call one use case; they hold no business rules. Express 5 forwards async errors to the central error handler, which maps each `AppError` code to its HTTP status. Unexpected errors return a generic `500` and their detail (stack included) only goes to the logs.
+- A malformed `:id` returns `400`; a well-formed id that does not exist returns `404`.
+- Logs are one JSON line per event with a `correlationId`. The client can send `x-correlation-id` (reused if it is short and safe) and it is always returned in the response. Request bodies and query strings are never logged.
+
 ### Naming: Spanish contract, English code
 
 - **Field names** follow the spec in Spanish (`nombre`, `telefono`, `curp`, `rol`, `estatus`), because they are the API contract: they travel in the JSON and are stored in MongoDB.
