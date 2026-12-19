@@ -30,8 +30,8 @@ export const notFoundHandler: RequestHandler = (_req, res) => {
 
 /**
  * Turns every error into an ErrorResponse.
- * Expected errors keep their message; anything else is a generic 500, and the detail
- * (stack included) only goes to the logs, never to the client.
+ * Expected errors keep their message; anything else is a generic 500, and its message
+ * only goes to the logs, never to the client.
  */
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   if (error instanceof AppError) {
@@ -52,10 +52,11 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     return;
   }
 
+  // Only the error type and its message: no stack trace and no request data in the logs.
+  // The correlationId of the log line links it to the request.
   logger.error('unexpected error', {
     name: error instanceof Error ? error.name : typeof error,
     error: error instanceof Error ? error.message : String(error),
-    stack: error instanceof Error ? error.stack : undefined,
   });
   const body: ErrorResponse = {
     code: 500,

@@ -33,6 +33,7 @@ Other scripts:
 | `npm test` | Unit and HTTP tests (Jest). No database needed. |
 | `npm run test:coverage` | Same, with coverage report. |
 | `npm run test:integration` | Repository tests against the MongoDB of `docker compose`. |
+| `npm run lint` | ESLint with typescript-eslint. |
 | `npm run typecheck` | Type check without emitting files. |
 | `npm run build` / `npm start` | Compile to `dist/` and run the compiled server. |
 | `npm run offline` | Run the Lambda locally with `serverless-offline` on `http://localhost:3001`. |
@@ -42,14 +43,14 @@ Other scripts:
 
 [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every push to `main` and on every pull request:
 
-- **test** (Node 20 and 22): `npm ci`, typecheck, unit and HTTP tests, build, and `npm audit --omit=dev --audit-level=high`, which fails the build if a production dependency has a high or critical vulnerability.
+- **test** (Node 20 and 22): `npm ci`, lint (ESLint + typescript-eslint), typecheck, unit and HTTP tests, build, and `npm audit --omit=dev --audit-level=high`, which fails the build if a production dependency has a high or critical vulnerability.
 - **integration**: the repository tests against a real MongoDB 8.0 service container.
 
 `GET /health` answers `200 {"status":"ok","db":"up"}` when the API can reach the database, and `503` when it cannot.
 
 ## Environment variables
 
-All of them are validated on startup with Zod; the app refuses to start if one is missing or invalid, and the error names the variable, never its value.
+All of them are validated on startup with Zod ([env.ts](src/config/env.ts)); the app refuses to start if one is missing or invalid, and the error names the variable, never its value. Configuration is per environment: locally from `.env`, on AWS from the Lambda environment of each Serverless stage (`--stage dev`, `--stage prod`), with the secrets in SSM Parameter Store or Secrets Manager.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
@@ -84,11 +85,11 @@ Every response follows the same shape: `entity` or `entities` with the data and 
 ```bash
 curl -s -X POST $API/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"admin@admin.com","password":"root12345"}'
+  -d '{"email":"admin@example.com","password":"Admin12345"}'
 ```
 
 ```json
-{"entity":{"accessToken":"eyJhbGciOi...","tokenType":"Bearer","expiresIn":"1d"},"message":"Login successful"}
+{"entity":{"accessToken":"eyJhbGciOi...","tokenType":"Bearer","expiresIn":"1h"},"message":"Login successful"}
 ```
 
 Save the token for the next requests:
@@ -235,6 +236,45 @@ The code only uses standard queries and indexes supported by DocumentDB (no tran
 
 ## Design decisions
 
+### Field encryption (AES-256-GCM)
+
+`email`, `telefono` and `curp` are encrypted with AES-256-GCM using Node's native `crypto` module ([aes-gcm-field-cipher.ts](src/shared/crypto/aes-gcm-field-cipher.ts)) before they reach MongoDB, and decrypted in the repository when they are read. Each value is stored as one string with everything needed to decrypt and verify it:
+
+```
+v1:<iv>:<authTag>:<ciphertext>      (each part in base64)
+```
+
+- **IV**: 12 random bytes, new on every encryption. The same email encrypted twice gives two different values, so the stored data does not reveal which users share a value.
+- **Auth tag**: 16 bytes, enforced on decryption. If someone modifies the stored value, decryption fails instead of returning altered data (integrity).
+- **Version prefix (`v1`)**: identifies the key that encrypted the value, so a key rotation can add `v2` and keep reading `v1` data while it is re-encrypted. Only `v1` exists today.
+- The key comes from `ENCRYPTION_KEY` (32 bytes, base64), validated on startup and loaded as a `KeyObject`. It is never in the repository.
+
+### Searching by an encrypted email (blind index)
+
+Because of the random IV, the encrypted email cannot be searched: the same email never encrypts to the same value. To find a user by email (login, uniqueness) every document also stores an `emailHash`:
+
+```
+emailHash = HMAC-SHA256(EMAIL_HASH_KEY, normalized email)
+```
+
+- The email is normalized first (trimmed and lowercased), so `Juan@Example.com` and `juan@example.com` are the same user.
+- The same email always gives the same hash, so `findByEmail` is an indexed equality query on `emailHash`, and a **unique index on `emailHash`** guarantees email uniqueness at the database level. The use case also checks it first to return a clear `409`, and the index closes the race between two simultaneous requests (a duplicate key error is also mapped to `409`).
+- It is an HMAC with its own secret key, not a plain hash: without `EMAIL_HASH_KEY` nobody can precompute hashes of known emails and match them against a leaked database.
+- `EMAIL_HASH_KEY` is separate from `ENCRYPTION_KEY` (key separation): leaking one does not compromise the other.
+- Trade-off: the hash reveals when two documents have the same email (that is its purpose), and only exact matches are possible (no partial or `LIKE` searches). `telefono` and `curp` are not searched, so they only have the encrypted value.
+
+Passwords are hashed with bcrypt (`bcryptjs`, pure JavaScript, so no native binaries to build for Lambda). bcrypt only uses the first 72 bytes, so longer passwords are rejected with `400` instead of being silently truncated.
+
+### Indexes
+
+Created on startup by [user.indexes.ts](src/modules/users/adapters/persistence/user.indexes.ts) (idempotent), only standard indexes supported by DocumentDB:
+
+| Index | Purpose |
+| --- | --- |
+| `uniq_emailHash` (unique) | Login lookup and email uniqueness. |
+| `idx_estatus_createdAt` | `GET /users` filtered by `estatus` and sorted by `createdAt`. |
+| `_id` (default) | Get, update and the per-request token check. |
+
 ### `rol` and `estatus` as string unions instead of native TypeScript enums
 
 The spec defines `rol` (`ADMIN | USER`) and `estatus` (`ACTIVO | INACTIVO`) as enums. They are implemented as enums of string values, declared with a constant array and a type derived from it:
@@ -292,7 +332,7 @@ Trade-off: each authenticated request makes one read by `_id` (indexed by defaul
 ### HTTP layer
 
 - `app.ts` only builds the Express app; `server.ts` (local) and `lambda.ts` (AWS) decide how it runs. Dependencies are wired once in `config/container.ts` and reused across Lambda invocations, together with the DB connection.
-- Controllers validate with Zod and call one use case; they hold no business rules. Express 5 forwards async errors to the central error handler, which maps each `AppError` code to its HTTP status. Unexpected errors return a generic `500` and their detail (stack included) only goes to the logs.
+- Controllers validate with Zod and call one use case; they hold no business rules. Express 5 forwards async errors to the central error handler, which maps each `AppError` code to its HTTP status. Unexpected errors return a generic `500`; the logs only keep the error type and message with the `correlationId`, never the stack trace or request data.
 - A malformed `:id` returns `400`; a well-formed id that does not exist returns `404`.
 - Logs are one JSON line per event with a `correlationId`. The client can send `x-correlation-id` (reused if it is short and safe) and it is always returned in the response. Request bodies and query strings are never logged.
 
